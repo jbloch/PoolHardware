@@ -5,7 +5,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.*;
 import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 
 /** A request to change the seek temperature and heat source for the pool and spa. */
-public class HeatConfigurationChangeRequest extends Message {
+public class HeatConfigurationChangeRequest extends RequestMessage<StateChangeResponse> {
     /* Pool seek temperature (also known as "setpoint"). */
     public final int poolSeekTemp;
 
@@ -19,7 +19,7 @@ public class HeatConfigurationChangeRequest extends Message {
     public final PentairBus.HeatSource spaHeatSource;
 
     HeatConfigurationChangeRequest(byte ver, byte dst, byte src, byte cmd, byte[] data) {
-        super(ver, dst, src, cmd, data);
+        super(ver, dst, src, cmd, data, StateChangeResponse.class);
         assert cmd == HCC;
 
         poolSeekTemp = PentairBus.toInt(data[0]);

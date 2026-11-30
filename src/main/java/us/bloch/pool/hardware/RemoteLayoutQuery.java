@@ -5,9 +5,9 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 /**
  *  Message sent to the pool controller to request the current layout for the QuickTouch remote.
  */
-public class RemoteLayoutQuery extends Message {
+public class RemoteLayoutQuery extends RequestMessage<RemoteLayoutStatus> {
     RemoteLayoutQuery(byte ver, byte dst, byte src, byte cmd, byte[] data) {
-        super(ver, dst, src, cmd, data);
+        super(ver, dst, src, cmd, data, RemoteLayoutStatus.class);
         assert cmd == RLQ;
     }
 

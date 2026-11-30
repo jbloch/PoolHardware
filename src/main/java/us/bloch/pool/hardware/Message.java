@@ -26,6 +26,18 @@ public class Message {
     /** The data of this message. */
     public final byte[] data;
 
+    /**
+     * Creates a message with the specified contents. Note that the data array is included in the
+     * message directly; it is not copied.
+     *
+     * @param proto the protocol of this message (0x01 except for pump messages, for which 0x00)
+     * @param dst the destination ID of this message
+     * @param src the source ID of this message
+     * @param cmd the command code of this message
+     * @param data the data of this message
+     * @throws NullPointerException if data is null
+     * @throws IllegalArgumentException if data is longer than 255 bytes
+     */
     Message(byte proto, byte dst, byte src, byte cmd, byte[] data) {
         if (data == null)
             throw new NullPointerException("Data must not be null.");
@@ -44,6 +56,12 @@ public class Message {
      * message directly; it is not copied. Different values of ver and cmd will yield instances
      * of different subclasses of Message, as dictated by the cmd and (rarely) dst parameters.
      *
+     * @param ver the protocol of this message (0x01 except for pump messages, for which 0x00)
+     * @param dst the destination ID of this message
+     * @param src the source ID of this message
+     * @param cmd the command code of this message
+     * @param data the data of this message
+     * @return a message with the specified contents
      * @throws NullPointerException if data is null
      * @throws IllegalArgumentException if data is longer than 255 bytes
      */

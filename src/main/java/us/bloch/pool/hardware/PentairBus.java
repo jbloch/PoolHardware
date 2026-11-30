@@ -103,17 +103,17 @@ public class PentairBus {
     }
 
     /**
-     * Puts the given request message on the bus, and waits for a response of the given type.
+     * Puts the given request message on the bus, and waits for a response of the expected type.
      * Retries if the next message received is not the response to the given message (which will happen if there is
      * bus contention). Note that this retry policy only works if the message is idempotent.
      * Luckily, this is the case for all known request messages.
      *
      * @param request the request message
-     * @param responseType the class object for the response type
      * @param <T> the response type
      * @return the response message
      */
-    public <T extends Message> T rpc(Message request, Class<T> responseType) throws IOException {
+    public <T extends Message> T rpc(RequestMessage<T> request) throws IOException {
+        Class<T> responseType = request.responseType();
         Message response;
         do {
             putMessage(request);

@@ -9,7 +9,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 /**
  * Message sent to the pool controller to request that a circuit be turned on or off.
  */
-public class CircuitStateChangeRequest extends Message {
+public class CircuitStateChangeRequest extends RequestMessage<StateChangeResponse> {
  /** The circuit for which a power state change is request */
     public final Circuit circuit;
 
@@ -17,7 +17,7 @@ public class CircuitStateChangeRequest extends Message {
     public final PentairBus.CircuitPowerState state;
 
     CircuitStateChangeRequest(byte ver, byte dst, byte src, byte cmd, byte[] data) {
-        super(ver, dst, src, cmd, data);
+        super(ver, dst, src, cmd, data, StateChangeResponse.class);
         assert cmd == CSC;
 
         circuit = Circuit.forCode(data[0]);

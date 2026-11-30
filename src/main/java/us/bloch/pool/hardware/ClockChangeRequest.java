@@ -10,12 +10,12 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.RSL;
 /**
  * Message sent to the pool controller to set the real-time clock / calendar.
  */
-public class ClockChangeRequest extends Message {
+public class ClockChangeRequest extends RequestMessage<StateChangeResponse> {
     /** The date and time reported in this message. */
     public final LocalDateTime dateAndTime;
 
     ClockChangeRequest(byte ver, byte dst, byte src, byte cmd, byte[] data) {
-        super(ver, dst, src, cmd, data);
+        super(ver, dst, src, cmd, data, StateChangeResponse.class);
         assert cmd == CLC;
 
         dateAndTime = ClockStatus.localDateTimeFromBytes(data);
