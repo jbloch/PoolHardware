@@ -18,10 +18,10 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
 
 /**
  * A programmatic interface to the Pentair swimming pool automation bus. This RS-485 bus is
- * shared by a controller (such as the Suntouch) and compatible devices such as the Intelliflo
+ * shared by a controller (such as the SunTouch) and compatible devices such as the IntelliFlo
  * pump and the QuickTouch remote control transceiver. This class allows for packet monitoring
  * and injection on the bus, which in turn allows for monitoring and control of the connected
- * pool system (pool, pumps, lights, an so on).  The architecture of this class and its
+ * pool system (pool, pumps, lights, and so on).  The architecture of this class and its
  * associated message hierarchy is extensible, but it currently supports the devices that we have
  * in our pool system, and will likely need to be extended if it is to work for a more complex
  * system.
@@ -229,7 +229,7 @@ public class PentairBus {
     /**
      * The headers that we generate when sending messages to the bus. Note that this has an
      * additional byte when compared to RCV_HDR, a leading 0xff byte. Some devices (such as the
-     * Intelliflo pump) are unable to receive messages unless they have this 0xff byte at the
+     * IntelliFlo pump) are unable to receive messages unless they have this 0xff byte at the
      * beginning of the header. Per Postel's principle, we accept a minimal header, which
      * accommodates all writing devices, but we generate a full four-byte header, which satisfies
      * all reading devices.
@@ -544,7 +544,7 @@ public class PentairBus {
 
     // ***Utility Functions***
 
-    /** The ith element of this array is the unicode character for the hex digit i. */
+    /** The ith element of this array is the Unicode character for the hex digit i. */
     private static final char[] HEX_CHARS = "0123456789abcdef".toCharArray();
 
     /** Translates a byte array into a string of space-separated pairs of hex digits. */
