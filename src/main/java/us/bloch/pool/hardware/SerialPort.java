@@ -14,7 +14,6 @@ class SerialPort implements Closeable {
      * letting pyserial set up the port, calling stty with min and time options, and then calling
      * stty -a.
      */
-    @SuppressWarnings("SpellCheckingInspection")
     private static final String LINUX_SERIAL_PORT_CONFIG_CMD =
             "stty -F %s %d -parenb  cs8 -cstopb min 32 time 1 " // Actual configuration
             + "-icrnl cread clocal -crtscts -ignbrk -brkint -ignpar -parmrk -inpck -istrip -inlcr "
@@ -31,7 +30,6 @@ class SerialPort implements Closeable {
      * to allow the caller to specify these parameters, as well as the timeout parameters
      * (VMIN and VTIME).
      */
-    @SuppressWarnings("SpellCheckingInspection")
     public SerialPort(String portName, int baudRate) throws IOException {
         // Set up serial port (mode, baud rate, parity, timeouts, etc.)
         String cmd = String.format(LINUX_SERIAL_PORT_CONFIG_CMD, portName, baudRate);

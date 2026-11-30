@@ -103,22 +103,46 @@ public class PentairBus {
     }
 
     /**
+     * Puts the given request message on the bus, and waits for a response of the given type.
+     * Retries if the next message received is not the response to the given message (which will happen if there is
+     * bus contention). Note that this retry policy only works if the message is idempotent.
+     * Luckily, this is the case for all known request messages.
+     *
+     * @param request the request message
+     * @param responseType the class object for the response type
+     * @param <T> the response type
+     * @return the response message
+     */
+    public <T extends Message> T rpc(Message request, Class<T> responseType) throws IOException {
+        Message response;
+        do {
+            putMessage(request);
+            response = getMessage();
+
+            if (!responseType.isInstance(response))
+                System.err.printf("Sent RPC %s; Got invalid response %s%n", request, response);
+        } while(!responseType.isInstance(response));
+
+        return responseType.cast(response);
+    }
+
+    /**
      * Gets the next message from the pool controller, waiting as necessary.
      */
-    public Message getMessage() {
-        Message previousMessage = lastMessage;
-        Message result;
-
+    private Message getMessage() {
         // Wait for lastMessage to change, and return new value
         synchronized(lastMessageLock) {
-            while((result = lastMessage) == previousMessage) {
+            Message previousMessage = lastMessage;
+            Message currentMessage;
+            do {
                 try {
                     lastMessageLock.wait();
                 } catch (InterruptedException e) {
                     System.err.println("Interrupt ignored on Pentair bus monitor thread: " + e);
                 }
-            }
-            return result;
+                currentMessage = lastMessage;
+            } while(currentMessage == previousMessage);
+            return currentMessage;
         }
     }
 
