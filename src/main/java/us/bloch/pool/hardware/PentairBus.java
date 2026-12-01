@@ -8,10 +8,13 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import static java.util.stream.Collectors.toMap;
 import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
@@ -36,11 +39,20 @@ public class PentairBus {
     /** The Pentair bus baud rate is 9600. */
     private static final int BUS_BAUD_RATE = 9600;
 
+    /** Maximum number of attempts for a single RPC before giving up. */
+    private static final int MAX_RPC_ATTEMPTS = 5;
+
+    /** Time to wait for a response on each RPC attempt before retrying, in nanoseconds. */
+    private static final long RPC_ATTEMPT_TIMEOUT_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
+
+    /** Time without bus traffic before declaring the bus unreachable, in nanoseconds. */
+    private static final long REACHABILITY_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+
     /** Serial port for the pool controller's RS-485 bus. */
     private final SerialPort busPort;
 
     /**
-     * Input stream for pool controller's RS-485 bus. This is a BufferedOutputStream wrapping
+     * Input stream for pool controller's RS-485 bus. This is a BufferedInputStream wrapping
      * busPort.inputStream().
      */
     private final InputStream busIn;
@@ -51,9 +63,14 @@ public class PentairBus {
     /** Checksum of the message being read. Maintained by getHeader, nextByte, and nextBytes. */
     private int checksum;
 
-    /** The last message read from the pool controller's RS-485 bus. Protected by lastMessageLock. */
-    private Message lastMessage;
-    private final Object lastMessageLock = new Object();
+    /** Fair binary semaphore serializing RPCs so concurrent callers don't collide or steal replies. */
+    private final Semaphore rpcPermit = new Semaphore(1, true);
+
+    /**
+     * Timestamp (from {@link System#nanoTime()}) of the most recent message received on the bus,
+     * or of construction if no message has arrived yet.
+     */
+    private volatile long lastMessageTimeNanos = System.nanoTime();
 
     /**
      * Creates a PentairBus instance for the serialPort with the given name. This constructor
@@ -72,12 +89,7 @@ public class PentairBus {
             while(true) {
                 try {
                     Message msg = getMessageFromBus();
-
-                    // Make message available to any threads waiting in getMessage()
-                    synchronized(lastMessageLock) {
-                        lastMessage = msg;
-                        lastMessageLock.notifyAll();
-                    }
+                    lastMessageTimeNanos = System.nanoTime();
 
                     // Deliver message to all subscribers
                     for (Subscription subscription : subscriptions)
@@ -104,46 +116,57 @@ public class PentairBus {
 
     /**
      * Puts the given request message on the bus, and waits for a response of the expected type.
-     * Retries if the next message received is not the response to the given message (which will happen if there is
-     * bus contention). Note that this retry policy only works if the message is idempotent.
-     * Luckily, this is the case for all known request messages.
+     * Retries up to {@value #MAX_RPC_ATTEMPTS} times if no matching response arrives within the
+     * per-attempt timeout (which can happen if there is bus contention). Note that this retry
+     * policy assumes the request is idempotent, which is true for all known request messages.
+     * Fails immediately if the bus is currently unreachable.
      *
      * @param request the request message
      * @param <T> the response type
      * @return the response message
+     * @throws NullPointerException if {@code request} is null
+     * @throws InterruptedException if the calling thread is interrupted while waiting
+     * @throws IOException if the bus is unreachable, writing fails, or no response arrives
      */
-    public <T extends Message> T rpc(RequestMessage<T> request) throws IOException {
+    public <T extends Message> T rpc(RequestMessage<T> request)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(request, "Request must not be null.");
         Class<T> responseType = request.responseType();
-        Message response;
-        do {
-            putMessage(request);
-            response = getMessage();
 
-            if (!responseType.isInstance(response))
-                System.err.printf("Sent RPC %s; Got invalid response %s%n", request, response);
-        } while(!responseType.isInstance(response));
+        if (!isReachable())
+            throw new IOException("Pentair bus is unreachable");
 
-        return responseType.cast(response);
+        rpcPermit.acquire();
+        try (Subscription sub = subscribe()) {
+            for (int attempt = 0; attempt < MAX_RPC_ATTEMPTS; attempt++) {
+                if (!isReachable())
+                    throw new IOException("Pentair bus is unreachable");
+
+                putMessage(request);
+
+                long deadline = System.nanoTime() + RPC_ATTEMPT_TIMEOUT_NANOS;
+                while (true) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0)
+                        break;
+
+                    Message msg = sub.queue().poll(remaining, TimeUnit.NANOSECONDS);
+                    if (msg == null)
+                        break;
+
+                    if (responseType.isInstance(msg))
+                        return responseType.cast(msg);
+                }
+            }
+            throw new IOException("No response after " + MAX_RPC_ATTEMPTS + " attempts: " + request);
+        } finally {
+            rpcPermit.release();
+        }
     }
 
-    /**
-     * Gets the next message from the pool controller, waiting as necessary.
-     */
-    private Message getMessage() {
-        // Wait for lastMessage to change, and return new value
-        synchronized(lastMessageLock) {
-            Message previousMessage = lastMessage;
-            Message currentMessage;
-            do {
-                try {
-                    lastMessageLock.wait();
-                } catch (InterruptedException e) {
-                    System.err.println("Interrupt ignored on Pentair bus monitor thread: " + e);
-                }
-                currentMessage = lastMessage;
-            } while(currentMessage == previousMessage);
-            return currentMessage;
-        }
+    /** Returns true if a message has been observed on the bus within the reachability timeout. */
+    private boolean isReachable() {
+        return System.nanoTime() - lastMessageTimeNanos < REACHABILITY_TIMEOUT_NANOS;
     }
 
     /** Gets a message from the RS-485 bus, waiting if necessary. */
