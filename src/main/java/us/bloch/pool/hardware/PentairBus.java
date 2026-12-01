@@ -1,6 +1,7 @@
 package us.bloch.pool.hardware;
 
 import java.io.BufferedInputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalTime;
@@ -15,6 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static java.util.stream.Collectors.toMap;
 import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
@@ -35,7 +37,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
  *
  * @author Josh Bloch
  */
-public class PentairBus {
+public class PentairBus implements Closeable {
     /** The Pentair bus baud rate is 9600. */
     private static final int BUS_BAUD_RATE = 9600;
 
@@ -56,6 +58,12 @@ public class PentairBus {
      * busPort.inputStream().
      */
     private final InputStream busIn;
+
+    /** Daemon thread monitoring the bus for incoming messages. */
+    private final Thread busMonitor;
+
+    /** Whether this bus has been closed. */
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     /** The subscribers to the messages on this Pentair bus. */
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
@@ -85,8 +93,8 @@ public class PentairBus {
     public PentairBus(String portName) throws IOException {
         busPort = new SerialPort(portName, BUS_BAUD_RATE);
         busIn = new BufferedInputStream(busPort.inputStream());
-        Thread busMonitor = new Thread(() -> {
-            while(true) {
+        busMonitor = new Thread(() -> {
+            while (!closed.get()) {
                 try {
                     Message msg = getMessageFromBus();
                     lastMessageTimeNanos = System.nanoTime();
@@ -95,7 +103,8 @@ public class PentairBus {
                     for (Subscription subscription : subscriptions)
                         subscription.messageQueue.add(msg);
                 } catch (IOException e) {
-                    System.err.println("IO error when attempting to read message from bus: " + e);
+                    if (!closed.get())
+                        System.err.println("IO error when attempting to read message from bus: " + e);
                 }
             }
         }, "us.bloch.pool.PentairBus RS-485 bus monitor (serial port " + portName + ")");
@@ -104,13 +113,34 @@ public class PentairBus {
     }
 
     /**
+     * Closes this {@code PentairBus}, releasing the underlying serial port and stopping the
+     * background bus monitor thread. Calling this method on an already closed bus has no effect.
+     *
+     * @throws IOException if an I/O error occurs while closing the serial port
+     */
+    @Override public void close() throws IOException {
+        if (!closed.compareAndSet(false, true))
+            return;
+
+        subscriptions.clear();
+        busMonitor.interrupt();
+        try (busIn; busPort) {
+            // Closed in reverse order: busPort first (to unblock busMonitor), then busIn.
+        }
+    }
+
+    /**
      * Subscribes to the bus and returns a subscription, which encapsulates a blocking queue to
      * which all messages on the bus will be delivered as they become available. Messages will be
      * delivered to the queue until the subscription is closed. Messages sent by this {@code
      * PentairBus} instance (via {@link #putMessage(Message)}) will <it>not</it> be delivered as
      * part of the subscription.
+     *
+     * @throws IllegalStateException if this bus has been closed
      */
     public Subscription subscribe() {
+        if (closed.get())
+            throw new IllegalStateException("Pentair bus is closed");
         return new Subscription();
     }
 
@@ -119,26 +149,30 @@ public class PentairBus {
      * Retries up to {@value #MAX_RPC_ATTEMPTS} times if no matching response arrives within the
      * per-attempt timeout (which can happen if there is bus contention). Note that this retry
      * policy assumes the request is idempotent, which is true for all known request messages.
-     * Fails immediately if the bus is currently unreachable.
+     * Fails immediately if the bus is currently unreachable or closed.
      *
      * @param request the request message
      * @param <T> the response type
      * @return the response message
      * @throws NullPointerException if {@code request} is null
      * @throws InterruptedException if the calling thread is interrupted while waiting
-     * @throws IOException if the bus is unreachable, writing fails, or no response arrives
+     * @throws IOException if the bus is closed or unreachable, writing fails, or no response arrives
      */
     public <T extends Message> T rpc(RequestMessage<T> request)
             throws IOException, InterruptedException {
         Objects.requireNonNull(request, "Request must not be null.");
         Class<T> responseType = request.responseType();
 
+        if (closed.get())
+            throw new IOException("Pentair bus is closed");
         if (!isReachable())
             throw new IOException("Pentair bus is unreachable");
 
         rpcPermit.acquire();
         try (Subscription sub = subscribe()) {
             for (int attempt = 0; attempt < MAX_RPC_ATTEMPTS; attempt++) {
+                if (closed.get())
+                    throw new IOException("Pentair bus is closed");
                 if (!isReachable())
                     throw new IOException("Pentair bus is unreachable");
 
@@ -158,7 +192,13 @@ public class PentairBus {
                         return responseType.cast(msg);
                 }
             }
+            if (closed.get())
+                throw new IOException("Pentair bus is closed");
             throw new IOException("No response after " + MAX_RPC_ATTEMPTS + " attempts: " + request);
+        } catch (IllegalStateException e) {
+            if (closed.get())
+                throw new IOException("Pentair bus is closed", e);
+            throw e;
         } finally {
             rpcPermit.release();
         }
@@ -285,9 +325,13 @@ public class PentairBus {
     /**
      * Puts the specified message on the Pentair bus.
      *
-     * @throws IOException if an error occurs while attempting to write message to serial port.
+     * @throws IOException if this bus is closed or an error occurs while attempting to write
+     *         message to serial port
      */
     public synchronized void putMessage(Message msg) throws IOException {
+        if (closed.get())
+            throw new IOException("Pentair bus is closed");
+
         byte[] rawMsg = new byte[SEND_HEADER.length + 5 + msg.data.length + 2];
         System.arraycopy(SEND_HEADER, 0, rawMsg, 0, SEND_HEADER.length);
         int cursor = SEND_HEADER.length;
@@ -546,6 +590,10 @@ public class PentairBus {
          */
         Subscription() {
             subscriptions.add(this);
+            if (closed.get()) {
+                subscriptions.remove(this);
+                throw new IllegalStateException("Pentair bus is closed");
+            }
         }
 
         /**
