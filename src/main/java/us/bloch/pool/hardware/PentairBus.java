@@ -1,9 +1,13 @@
 package us.bloch.pool.hardware;
 
+import com.fazecast.jSerialComm.SerialPort;
+import com.fazecast.jSerialComm.SerialPortInvalidPortException;
+
 import java.io.BufferedInputStream;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -55,9 +59,12 @@ public class PentairBus implements Closeable {
 
     /**
      * Input stream for pool controller's RS-485 bus. This is a BufferedInputStream wrapping
-     * busPort.inputStream().
+     * {@code busPort.getInputStream()}.
      */
     private final InputStream busIn;
+
+    /** Output stream for pool controller's RS-485 bus. */
+    private final OutputStream busOut;
 
     /** Daemon thread monitoring the bus for incoming messages. */
     private final Thread busMonitor;
@@ -81,18 +88,36 @@ public class PentairBus implements Closeable {
     private volatile long lastMessageTimeNanos = System.nanoTime();
 
     /**
-     * Creates a PentairBus instance for the serialPort with the given name. This constructor
-     * starts a single daemon thread to monitor the communication bus for traffic and parse the
-     * traffic into messages. This is the only thread that reads from the serial port.
+     * Creates a PentairBus instance for the serial port with the given name (for example,
+     * {@code "/dev/ttyUSB0"} on Linux, {@code "/dev/cu.usbserial-..."} on macOS, or
+     * {@code "COM3"} on Windows). This constructor starts a single daemon thread to monitor the
+     * communication bus for traffic and parse the traffic into messages. This is the only thread
+     * that reads from the serial port.
      *
      * <p>Attempting to use multiple concurrent instances of this class atop the same serial
      * port, whether in a single process or multiple processes, is not supported.
      *
-     * @throws IOException if the named serial port cannot be opened
+     * @param portName the system port name or descriptor for the serial port
+     * @throws NullPointerException if {@code portName} is null
+     * @throws IOException if the named serial port cannot be opened or configured
      */
     public PentairBus(String portName) throws IOException {
-        busPort = new SerialPort(portName, BUS_BAUD_RATE);
-        busIn = new BufferedInputStream(busPort.inputStream());
+        Objects.requireNonNull(portName, "Port name must not be null.");
+        try {
+            busPort = SerialPort.getCommPort(portName);
+        } catch (SerialPortInvalidPortException e) {
+            throw new IOException("Invalid serial port: " + portName, e);
+        }
+
+        busPort.setComPortParameters(BUS_BAUD_RATE, 8, SerialPort.ONE_STOP_BIT, SerialPort.NO_PARITY);
+        busPort.setFlowControl(SerialPort.FLOW_CONTROL_DISABLED);
+        busPort.setComPortTimeouts(
+                SerialPort.TIMEOUT_READ_SEMI_BLOCKING | SerialPort.TIMEOUT_WRITE_BLOCKING, 0, 0);
+        if (!busPort.openPort())
+            throw new IOException("Unable to open serial port: " + portName);
+
+        busIn = new BufferedInputStream(busPort.getInputStream());
+        busOut = busPort.getOutputStream();
         busMonitor = new Thread(() -> {
             while (!closed.get()) {
                 try {
@@ -124,8 +149,10 @@ public class PentairBus implements Closeable {
 
         subscriptions.clear();
         busMonitor.interrupt();
-        try (busIn; busPort) {
-            // Closed in reverse order: busPort first (to unblock busMonitor), then busIn.
+        try (busIn; busOut) {
+            // Close the underlying port first to unblock busMonitor, then close the stream wrappers.
+            if (busPort.isOpen() && !busPort.closePort())
+                throw new IOException("Unable to close serial port: " + busPort.getSystemPortName());
         }
     }
 
@@ -350,7 +377,7 @@ public class PentairBus implements Closeable {
         rawMsg[cursor++] = (byte) checksum;
 
         assert cursor == rawMsg.length;
-        busPort.outputStream().write(rawMsg);
+        busOut.write(rawMsg);
     }
 
     // Enum types representing information contained in messages, and associated methods & constants
