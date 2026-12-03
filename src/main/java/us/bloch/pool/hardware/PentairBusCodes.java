@@ -38,7 +38,7 @@ class PentairBusCodes {
         static final byte PMP = (byte) 0x60;
 
         /** A broadcast message (i.e., "all interested recipients") */
-        static final byte BDC = (byte) 0xc8;
+        static final byte BDC = (byte) 0x0f;
 
         /** Returns true if the given station code represents a pump. */
         static boolean isPump(byte station) { return (station & 0xf0) == 0x60; }

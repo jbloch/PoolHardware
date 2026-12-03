@@ -1,6 +1,8 @@
 package us.bloch.pool.hardware;
 
 import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
+import static us.bloch.pool.hardware.PentairBusCodes.Protocol.*;
+import static us.bloch.pool.hardware.PentairBusCodes.Station.*;
 
 /**
  * A Temperature (and heat) status request. This message elicits a {@link HeatStatus} message
@@ -8,7 +10,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  */
 public class HeatStatusQuery extends RequestMessage<HeatStatus> {
     public static final HeatStatusQuery INSTANCE
-            = new HeatStatusQuery((byte) 0x1, (byte) 0x10, (byte) 0x22, (byte) 0xc8, new byte[0]);
+            = new HeatStatusQuery(CP, CTL, RSL, HSQ, new byte[0]);
 
     HeatStatusQuery(byte ver, byte dst, byte src, byte cmd, byte[] data) {
         super(ver, dst, src, cmd, data, HeatStatus.class);
