@@ -130,6 +130,9 @@ public class PentairBus implements Closeable {
                 } catch (IOException e) {
                     if (!closed.get())
                         System.err.println("IO error when attempting to read message from bus: " + e);
+                } catch (RuntimeException e) {
+                    if (!closed.get())
+                        System.err.println("Unexpected error when reading message from bus: " + e);
                 }
             }
         }, "us.bloch.pool.PentairBus RS-485 bus monitor (serial port " + portName + ")");
@@ -268,7 +271,14 @@ public class PentairBus implements Closeable {
                 continue;
             }
 
-            return Message.newInstance(ver, dst, src, cmd, data);
+            try {
+                return Message.newInstance(ver, dst, src, cmd, data);
+            } catch (RuntimeException e) {
+                System.err.printf("%s: Error parsing message from Pentair bus: %s%n",
+                        LocalTime.now(), e);
+                System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, Data: %s%n",
+                        ver, dst, src, cmd, toHexString(data));
+            }
         }
     }
 

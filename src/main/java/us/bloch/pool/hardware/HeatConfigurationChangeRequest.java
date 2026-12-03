@@ -32,17 +32,19 @@ public class HeatConfigurationChangeRequest extends RequestMessage<StateChangeRe
      * Returns a heat configuration change request message to reconfigure the heating system as
      * specified.
      *
-     * @param poolSeekTemp the desired pool seek temperature (AKA setpoint)
-     * @param spaSeekTemp the desired spa seek temperature (AKA setpoint)
+     * @param poolSeekTemp the desired pool seek temperature (AKA setpoint), in {@code [0, 127]}
+     * @param spaSeekTemp the desired spa seek temperature (AKA setpoint), in {@code [0, 127]}
      * @param poolSource the desired pool heat source
      * @param spaSource the desired spa heat source
+     * @throws NullPointerException if {@code poolSource} or {@code spaSource} is null
+     * @throws IllegalArgumentException if either seek temperature is less than 0 or greater than 127
      */
     public HeatConfigurationChangeRequest(int poolSeekTemp, int spaSeekTemp,
             PentairBus.HeatSource poolSource, PentairBus.HeatSource spaSource) {
         this(CP, CTL, RSL, HCC, new byte[]{(byte) poolSeekTemp, (byte) spaSeekTemp,
                 PentairBus.HeatSource.codeFromSources(poolSource, spaSource), 0x00});
 
-        if (poolSeekTemp > 127 || spaSeekTemp > 127)
+        if (poolSeekTemp < 0 || poolSeekTemp > 127 || spaSeekTemp < 0 || spaSeekTemp > 127)
             throw new IllegalArgumentException(
                     "Seek temperature(s) out of range: " + poolSeekTemp + ", " + spaSeekTemp);
     }

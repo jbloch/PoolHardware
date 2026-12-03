@@ -111,6 +111,8 @@ public class Message {
 
     /** Returns a hash code for this message (a digest of the underlying bytes). */
     public final int hashCode() {
-        return 31 * (proto & dst << 8 & src << 16 & cmd << 24) + Arrays.hashCode(data);
+        int header = (proto & 0xff) | ((dst & 0xff) << 8)
+                | ((src & 0xff) << 16) | ((cmd & 0xff) << 24);
+        return 31 * header + Arrays.hashCode(data);
     }
 }
