@@ -10,7 +10,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 /**
  * A system status message, sent periodically by the pool controller.
  */
-public class SystemStatus extends Message {
+public class SystemStatus extends StandardMessage {
     /** The time (as reported by the pool controller). */
     public final LocalTime time;
 

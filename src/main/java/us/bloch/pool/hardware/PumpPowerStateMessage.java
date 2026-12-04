@@ -6,7 +6,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  * Turns the pump on or off (in request form), or indicates that such a request was received (in
  * response form).
  */
-public class PumpPowerStateMessage extends Message {
+public class PumpPowerStateMessage extends StandardMessage {
     /** The function of this message, either request or response. */
     public final PentairBus.RequestOrResponse requestOrResponse;
 

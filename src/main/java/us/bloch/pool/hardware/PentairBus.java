@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static java.util.stream.Collectors.toMap;
+import static us.bloch.pool.hardware.PentairBusCodes.Station.isChlorinatorAddress;
 import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
 
 /**
@@ -75,7 +77,7 @@ public class PentairBus implements Closeable {
     /** The subscribers to the messages on this Pentair bus. */
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
 
-    /** Checksum of the message being read. Maintained by getHeader, nextByte, and nextBytes. */
+    /** Checksum of the standard message being read. Maintained by readStandardMessage, nextByte, and nextBytes. */
     private int checksum;
 
     /** Fair binary semaphore serializing RPCs so concurrent callers don't collide or steal replies. */
@@ -183,12 +185,13 @@ public class PentairBus implements Closeable {
      *
      * @param request the request message
      * @param <T> the response type
+     * @param <R> the request message type
      * @return the response message
      * @throws NullPointerException if {@code request} is null
      * @throws InterruptedException if the calling thread is interrupted while waiting
      * @throws IOException if the bus is closed or unreachable, writing fails, or no response arrives
      */
-    public <T extends Message> T rpc(RequestMessage<T> request)
+    public <T extends Message, R extends Message & RequestMessage<T>> T rpc(R request)
             throws IOException, InterruptedException {
         Objects.requireNonNull(request, "Request must not be null.");
         Class<T> responseType = request.responseType();
@@ -239,46 +242,136 @@ public class PentairBus implements Closeable {
         return System.nanoTime() - lastMessageTimeNanos < REACHABILITY_TIMEOUT_NANOS;
     }
 
+    /** The two framing formats carried on the Pentair RS-485 bus. */
+    private enum FrameFormat { STANDARD, CHLORINATOR }
+
     /** Gets a message from the RS-485 bus, waiting if necessary. */
     private Message getMessageFromBus() throws IOException {
-        while(true) {
-            getHeader();
+        while (true) {
+            Message msg = switch (getHeader()) {
+                case STANDARD    -> readStandardMessage();
+                case CHLORINATOR -> readChlorinatorMessage();
+            };
+            if (msg != null)
+                return msg;
+        }
+    }
 
-            byte ver = nextByte();
-            byte dst = nextByte();
-            byte src = nextByte();
-            byte cmd = nextByte();
+    /**
+     * Reads the body, checksum, and constructs a {@link StandardMessage} after its
+     * {@code 0x00 0xFF 0xA5} header has been consumed. Returns {@code null} if the frame is
+     * malformed or fails checksum verification.
+     */
+    private StandardMessage readStandardMessage() throws IOException {
+        checksum = HEADER_CHECKSUM;
 
-            int dataLen = toInt(nextByte());
-            if (dataLen >= 30) {
+        byte ver = nextByte();
+        byte dst = nextByte();
+        byte src = nextByte();
+        byte cmd = nextByte();
+
+        int dataLen = toInt(nextByte());
+        if (dataLen >= 30) {
+            System.err.printf(
+                    "%s: Pentair message data length too high: %d, abandoning message%n",
+                    LocalTime.now(), dataLen);
+            System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, DataLen: %02x%n",
+                    ver, dst, src, cmd, dataLen);
+            return null;
+        }
+        byte[] data = nextBytes(dataLen);
+
+        int actualChecksum = checksum;
+        int expectedChecksum = toInt(nextByte(), nextByte());
+        if (actualChecksum != expectedChecksum) {
+            System.err.printf(
+                  "%s: Checksum error reading message from Pentair bus. Expecting %d, got %d%n",
+                  LocalTime.now(), expectedChecksum, actualChecksum);
+            System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, Data: %s%n",
+                              ver, dst, src, cmd, toHexString(data));
+            return null;
+        }
+
+        try {
+            return StandardMessage.newInstance(ver, dst, src, cmd, data);
+        } catch (RuntimeException e) {
+            System.err.printf("%s: Error parsing message from Pentair bus: %s%n",
+                    LocalTime.now(), e);
+            System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, Data: %s%n",
+                    ver, dst, src, cmd, toHexString(data));
+            return null;
+        }
+    }
+
+    /** Maximum body length (dst + cmd + data + checksum + trailer prefix) accepted for a chlorinator frame. */
+    private static final int MAX_CHLORINATOR_BODY_LEN = 64;
+
+    /**
+     * Reads the body, checksum, and {@code 0x10 0x03} trailer of a {@link ChlorinatorMessage}
+     * after its {@code 0x10 0x02} header has been consumed. Returns {@code null} if the frame is
+     * malformed or fails checksum verification.
+     */
+    private ChlorinatorMessage readChlorinatorMessage() throws IOException {
+        byte dst = nextByte();
+        if (!isChlorinatorAddress(dst))
+            return null;
+
+        byte[] buf = new byte[MAX_CHLORINATOR_BODY_LEN];
+        buf[0] = dst;
+        int len = 1;
+        boolean seenDle = false;
+
+        while (true) {
+            byte b = nextByte();
+            if (seenDle && b == ChlorinatorMessage.ETX) {
+                // Previous byte (DLE) is part of the DLE/ETX trailer, not the body
+                len--;
+                break;
+            }
+            if (len >= buf.length) {
                 System.err.printf(
-                        "%s: Pentair message data length too high: %d, abandoning message%n",
-                        LocalTime.now(), dataLen);
-                System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, DataLen: %02x%n",
-                        ver, dst, src, cmd, dataLen);
-                continue;
+                        "%s: Chlorinator message too long (> %d bytes), abandoning message%n",
+                        LocalTime.now(), buf.length);
+                return null;
             }
-            byte[] data = nextBytes(dataLen);
+            buf[len++] = b;
+            seenDle = (b == ChlorinatorMessage.DLE);
+        }
 
-            int actualChecksum = checksum;
-            int expectedChecksum = toInt(nextByte(), nextByte());
-            if (actualChecksum != expectedChecksum) {
-                System.err.printf(
-                      "%s: Checksum error reading message from Pentair bus. Expecting %d, got %d%n",
-                      LocalTime.now(), expectedChecksum, actualChecksum);
-                System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, Data: %s%n",
-                                  ver, dst, src, cmd, toHexString(data));
-                continue;
-            }
+        // Minimum valid body: dst (1) + cmd (1) + checksum (1)
+        if (len < 3) {
+            System.err.printf(
+                    "%s: Chlorinator message too short (%d bytes), abandoning message%n",
+                    LocalTime.now(), len);
+            return null;
+        }
 
-            try {
-                return Message.newInstance(ver, dst, src, cmd, data);
-            } catch (RuntimeException e) {
-                System.err.printf("%s: Error parsing message from Pentair bus: %s%n",
-                        LocalTime.now(), e);
-                System.err.printf(">> Ver: %02x, Dst: %02x, Src: %02x, Cmd: %02x, Data: %s%n",
-                        ver, dst, src, cmd, toHexString(data));
-            }
+        int expectedChecksum = toInt(buf[len - 1]);
+        int actualChecksum = ChlorinatorMessage.HEADER_CHECKSUM;
+        for (int i = 0; i < len - 1; i++)
+            actualChecksum += toInt(buf[i]);
+        actualChecksum &= 0xff;
+
+        byte cmd = buf[1];
+        byte[] data = Arrays.copyOfRange(buf, 2, len - 1);
+
+        if (actualChecksum != expectedChecksum) {
+            System.err.printf(
+                    "%s: Checksum error reading chlorinator message. Expecting %d, got %d%n",
+                    LocalTime.now(), expectedChecksum, actualChecksum);
+            System.err.printf(">> Chlorinator Dst: %02x, Cmd: %02x, Data: %s%n",
+                    dst, cmd, toHexString(data));
+            return null;
+        }
+
+        try {
+            return ChlorinatorMessage.newInstance(dst, cmd, data);
+        } catch (RuntimeException e) {
+            System.err.printf("%s: Error parsing chlorinator message from Pentair bus: %s%n",
+                    LocalTime.now(), e);
+            System.err.printf(">> Chlorinator Dst: %02x, Cmd: %02x, Data: %s%n",
+                    dst, cmd, toHexString(data));
+            return null;
         }
     }
 
@@ -323,71 +416,48 @@ public class PentairBus implements Closeable {
         return result;
     }
 
-    /** The three-byte header that we look for when receiving messages from the bus. */
+    /** The three-byte header that we look for when receiving standard messages from the bus. */
     private static final byte[] RCV_HEADER = new byte[]{ 0x00, (byte) 0xff, (byte) 0xa5 };
 
-    /**
-     * The headers that we generate when sending messages to the bus. Note that this has an
-     * additional byte when compared to RCV_HDR, a leading 0xff byte. Some devices (such as the
-     * IntelliFlo pump) are unable to receive messages unless they have this 0xff byte at the
-     * beginning of the header. Per Postel's principle, we accept a minimal header, which
-     * accommodates all writing devices, but we generate a full four-byte header, which satisfies
-     * all reading devices.
-     */
-    private static final byte[] SEND_HEADER = new byte[]{ (byte) 0xff, 0x00, (byte) 0xff, (byte) 0xa5 };
-
-    /** The checksum value for the header. (Checksum computation starts at final byte of header.) */
+    /** The checksum value for the standard header. (Checksum computation starts at final byte of header.) */
     private static final int HEADER_CHECKSUM = 0xa5;
 
     /**
-     * Consumes bytes from the bus until header is seen, and initializes the checksum for the
-     * message in progress.
+     * Consumes bytes from the bus until either a standard header ({@code 0x00 0xFF 0xA5}) or a
+     * chlorinator header ({@code 0x10 0x02}) is seen, returning the corresponding frame format.
      */
-    private void getHeader() throws IOException {
-        int i = 0;
-        while(i < RCV_HEADER.length) {
+    private FrameFormat getHeader() throws IOException {
+        int stdIdx = 0;
+        boolean seenDle = false;
+        while (true) {
             byte b = nextByte();
-            if (b == RCV_HEADER[i]) {
-                i++;
-            } else if (b == RCV_HEADER[0]) {
-                i = 1;
+            if (seenDle && b == ChlorinatorMessage.STX)
+                return FrameFormat.CHLORINATOR;
+            seenDle = (b == ChlorinatorMessage.DLE);
+
+            if (b == RCV_HEADER[stdIdx]) {
+                if (++stdIdx == RCV_HEADER.length)
+                    return FrameFormat.STANDARD;
             } else {
-                i = 0;
+                stdIdx = (b == RCV_HEADER[0]) ? 1 : 0;
             }
         }
-
-        checksum = HEADER_CHECKSUM;
     }
 
     /**
      * Puts the specified message on the Pentair bus.
      *
+     * @param msg the message to send
+     * @throws NullPointerException if {@code msg} is null
      * @throws IOException if this bus is closed or an error occurs while attempting to write
      *         message to serial port
      */
     public synchronized void putMessage(Message msg) throws IOException {
+        Objects.requireNonNull(msg, "Message must not be null.");
         if (closed.get())
             throw new IOException("Pentair bus is closed");
 
-        byte[] rawMsg = new byte[SEND_HEADER.length + 5 + msg.data.length + 2];
-        System.arraycopy(SEND_HEADER, 0, rawMsg, 0, SEND_HEADER.length);
-        int cursor = SEND_HEADER.length;
-        rawMsg[cursor++] = msg.proto;
-        rawMsg[cursor++] = msg.dst;
-        rawMsg[cursor++] = msg.src;
-        rawMsg[cursor++] = msg.cmd;
-        rawMsg[cursor++] = (byte) msg.data.length;
-        System.arraycopy(msg.data, 0, rawMsg, cursor, msg.data.length);
-        cursor += msg.data.length;
-
-        int checksum = 0;
-        for(int i = SEND_HEADER.length - 1; i < cursor; ++i)
-            checksum += toInt(rawMsg[i]);
-        rawMsg[cursor++] = (byte) (checksum >> 8);
-        rawMsg[cursor++] = (byte) checksum;
-
-        assert cursor == rawMsg.length;
-        busOut.write(rawMsg);
+        busOut.write(msg.toWireBytes());
     }
 
     // Enum types representing information contained in messages, and associated methods & constants
@@ -614,6 +684,56 @@ public class PentairBus implements Closeable {
          */
         static RequestOrResponse forDst(byte dst) {
             return isPump(dst) ? REQUEST : RESPONSE;
+        }
+    }
+
+    /**
+     * An alert or fault condition reported by a Pentair salt chlorine generator (IntelliChlor /
+     * iChlor) in bits 0–6 of its status byte. (Bit 7, {@code 0x80}, is normally set by the cell
+     * during healthy operation and is ignored.)
+     */
+    public enum ChlorinatorAlert {
+        /** Insufficient water flow across the cell's flow switch. */
+        LOW_FLOW(0x01),
+
+        /** Salt concentration is low. */
+        LOW_SALT(0x02),
+
+        /** Salt concentration is very low (chlorination shut off). */
+        VERY_LOW_SALT(0x04),
+
+        /** Cell is drawing abnormally high current. */
+        HIGH_CURRENT(0x08),
+
+        /** Cell blades require cleaning or inspection. */
+        CLEAN_CELL(0x10),
+
+        /** Supply voltage to the cell is low. */
+        LOW_VOLTAGE(0x20),
+
+        /** Water temperature is below the cell's cold-water cutoff. */
+        WATER_TEMP_LOW(0x40);
+
+        final int mask;
+
+        ChlorinatorAlert(int mask) {
+            this.mask = mask;
+        }
+
+        /**
+         * Returns an unmodifiable set of alerts corresponding to bits 0–6 of the given status byte.
+         * An empty set indicates normal operation with no active alerts.
+         */
+        static Set<ChlorinatorAlert> fromStatusByte(byte statusByte) {
+            int bits = statusByte & 0x7f;
+            if (bits == 0)
+                return Collections.emptySet();
+            EnumSet<ChlorinatorAlert> alerts = EnumSet.noneOf(ChlorinatorAlert.class);
+            for (ChlorinatorAlert alert : values()) {
+                if ((bits & alert.mask) != 0)
+                    alerts.add(alert);
+            }
+            return Collections.unmodifiableSet(alerts);
         }
     }
 

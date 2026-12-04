@@ -5,7 +5,8 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.*;
 import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 
 /** A request to change the seek temperature and heat source for the pool and spa. */
-public class HeatConfigurationChangeRequest extends RequestMessage<StateChangeResponse> {
+public class HeatConfigurationChangeRequest extends StandardMessage
+        implements RequestMessage<StateChangeResponse> {
     /* Pool seek temperature (also known as "setpoint"). */
     public final int poolSeekTemp;
 
@@ -19,7 +20,7 @@ public class HeatConfigurationChangeRequest extends RequestMessage<StateChangeRe
     public final PentairBus.HeatSource spaHeatSource;
 
     HeatConfigurationChangeRequest(byte ver, byte dst, byte src, byte cmd, byte[] data) {
-        super(ver, dst, src, cmd, data, StateChangeResponse.class);
+        super(ver, dst, src, cmd, data);
         assert cmd == HCC;
 
         poolSeekTemp = PentairBus.toInt(data[0]);
@@ -47,6 +48,10 @@ public class HeatConfigurationChangeRequest extends RequestMessage<StateChangeRe
         if (poolSeekTemp < 0 || poolSeekTemp > 127 || spaSeekTemp < 0 || spaSeekTemp > 127)
             throw new IllegalArgumentException(
                     "Seek temperature(s) out of range: " + poolSeekTemp + ", " + spaSeekTemp);
+    }
+
+    @Override public Class<StateChangeResponse> responseType() {
+        return StateChangeResponse.class;
     }
 
     /** Returns a string representation of this message. */

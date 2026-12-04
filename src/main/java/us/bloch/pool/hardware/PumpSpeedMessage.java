@@ -6,7 +6,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  * Sets the pump speed (in its request form), and indicates that such a request was received (in its
  * response form).
  */
-public class PumpSpeedMessage extends Message {
+public class PumpSpeedMessage extends StandardMessage {
     /** Requested pump speed in RPM. */
     public final int speed;
 

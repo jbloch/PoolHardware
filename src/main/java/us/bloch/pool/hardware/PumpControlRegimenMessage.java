@@ -8,7 +8,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  * provided in case we encounter some value that doesn't map to internal or external on the bus.
  * If this happens, the situation should sbe investigated, and types modified appropriately.
  */
-public class PumpControlRegimenMessage extends Message {
+public class PumpControlRegimenMessage extends StandardMessage {
     /** The control regimen for this pump (internal or external control). */
     public final PentairBus.PumpControlRegimen regimen;
 

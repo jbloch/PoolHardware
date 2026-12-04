@@ -6,7 +6,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  * A temperature/heat status message issued by the controller in response to a
  * {@link HeatStatusQuery} message.
  */
-public class HeatStatus extends Message {
+public class HeatStatus extends StandardMessage {
     /** Water temperature. */
     public final int waterTemp1;
 

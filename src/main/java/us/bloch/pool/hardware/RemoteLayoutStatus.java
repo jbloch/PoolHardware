@@ -7,7 +7,7 @@ import java.util.List;
 import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 
 /** Message sent by the pool controller to describe the QuickTouch remote layout. */
-public class RemoteLayoutStatus extends Message {
+public class RemoteLayoutStatus extends StandardMessage {
     /**
      * An unmodifiable four-element list of the circuits assigned to the QuickTouch remote rows.
      * An element is {@code null} if the corresponding row's circuit code is unrecognized.

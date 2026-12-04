@@ -9,7 +9,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
  * or let you set the date, and doesn't keep track of daylight savings time, so these messages
  * are pretty much useless if you have a SunTouch.
  */
-public class ClockStatus extends Message {
+public class ClockStatus extends StandardMessage {
     /** The date and time reported in this message. */
     public final LocalDateTime dateAndTime;
 

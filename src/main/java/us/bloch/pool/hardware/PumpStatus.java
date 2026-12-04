@@ -7,7 +7,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 /**
  * Pump status message, sent by the pump to report its status.
  */
-public class PumpStatus extends Message {
+public class PumpStatus extends StandardMessage {
     /** The time (as reported by the pump). */
     public final LocalTime time;
 

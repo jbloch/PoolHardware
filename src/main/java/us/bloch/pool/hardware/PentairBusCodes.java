@@ -40,14 +40,24 @@ class PentairBusCodes {
         /** A broadcast message (i.e., "all interested recipients") */
         static final byte BDC = (byte) 0x0f;
 
+        /** Chlorinator #1 (IntelliChlor / iChlor). In a multi-chlorinator system, 0x50 - 0x53. */
+        static final byte CHL = (byte) 0x50;
+
+        /** The controller address used in chlorinator-protocol replies from the salt cell. */
+        static final byte CHL_CTL = (byte) 0x00;
+
         /** Returns true if the given station code represents a pump. */
         static boolean isPump(byte station) { return (station & 0xf0) == 0x60; }
+
+        /** Returns true if the given station code is a valid chlorinator-protocol destination. */
+        static boolean isChlorinatorAddress(byte station) {
+            return station == CHL_CTL || (station >= CHL && station <= CHL + 3);
+        }
     }
 
     /**
-     * The "opcodes" that occupy the fourth (post-header) byte of each message, and describe its
-     * function.
-     * todo described letter conventions
+     * The "opcodes" that occupy the fourth (post-header) byte of each standard message, and
+     * describe its function.
      */
     static class Operation {
         /*
@@ -71,6 +81,15 @@ class PentairBusCodes {
 
         /** HeatConfigurationChangeRequest */
         static final byte HCC = (byte) 0x88;
+
+        /** ChlorinatorConfigurationStatus */
+        static final byte CCS = (byte) 0x19;
+
+        /** ChlorinatorConfigurationQuery */
+        static final byte CCQ = (byte) 0xd9;
+
+        /** ChlorinatorConfigurationChangeRequest */
+        static final byte CCC = (byte) 0x99;
 
         /** RemoteLayoutStatus */
         static final byte RLS = (byte) 0x21;
@@ -99,5 +118,29 @@ class PentairBusCodes {
 
         /** PumpStatusRequest or PumpStatus, depending on recipient */
         static final byte PSM = (byte) 0x07;
+    }
+
+    /**
+     * Opcodes used in direct chlorinator messages between the pool controller and an IntelliChlor / iChlor
+     * salt water chlorine generator ({@code 0x10 0x02 ... 0x10 0x03}).
+     */
+    static class ChlorinatorOperation {
+        /** ChlorinatorControlRequest (controller -> chlorinator keepalive / takeover poll) */
+        static final byte CTL_REQ = (byte) 0x00;
+
+        /** ChlorinatorControlResponse (chlorinator -> controller keepalive ack) */
+        static final byte CTL_RSP = (byte) 0x01;
+
+        /** ChlorinatorModelResponse (chlorinator -> controller version & model name) */
+        static final byte MDL_RSP = (byte) 0x03;
+
+        /** ChlorinatorOutputRequest (controller -> chlorinator output percentage / boost) */
+        static final byte OUT_REQ = (byte) 0x11;
+
+        /** ChlorinatorStatus (chlorinator -> controller salt concentration & alert flags) */
+        static final byte STS_RSP = (byte) 0x12;
+
+        /** ChlorinatorModelQuery (controller -> chlorinator model/version query) */
+        static final byte MDL_QRY = (byte) 0x14;
     }
 }
