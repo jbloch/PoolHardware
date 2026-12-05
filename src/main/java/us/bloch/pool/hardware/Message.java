@@ -3,10 +3,10 @@ package us.bloch.pool.hardware;
 /**
  * A message from or for the Pentair RS-485 bus. The bus carries two distinct framing formats,
  * represented by the two permitted subclasses: {@link StandardMessage} (used by controllers,
- * pumps, remotes, and most peripherals) and {@link ChlorinatorMessage} (used by salt chlorine
+ * pumps, remotes, and most peripherals) and {@link Chlorinator.Message} (used by salt chlorine
  * generators such as the IntelliChlor and iChlor).
  */
-public abstract sealed class Message permits StandardMessage, ChlorinatorMessage {
+public abstract sealed class Message permits StandardMessage, Chlorinator.Message {
     /** The destination ID of this message. */
     public final byte dst;
 

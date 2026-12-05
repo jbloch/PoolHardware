@@ -70,25 +70,25 @@ public non-sealed class StandardMessage extends Message {
                 case SYS: return new SystemStatus(ver, dst, src, cmd, data);
                 case CLS: return new ClockStatus(ver, dst, src, cmd, data);
                 case CLC: return new ClockChangeRequest(ver, dst, src, cmd, data);
-                case HSQ: return new HeatStatusQuery(ver, dst, src, cmd, data);
+                case HTQ: return new HeatStatusQuery(ver, dst, src, cmd, data);
                 case HTS: return new HeatStatus(ver, dst, src, cmd, data);
-                case RLQ: return new RemoteLayoutQuery(ver, dst, src, cmd, data);
-                case RLS: return new RemoteLayoutStatus(ver, dst, src, cmd, data);
+                case RLQ: return new Remote.LayoutQuery(ver, dst, src, cmd, data);
+                case RLS: return new Remote.LayoutStatus(ver, dst, src, cmd, data);
                 case CSC: return new CircuitStateChangeRequest(ver, dst, src, cmd, data);
-                case HCC: return new HeatConfigurationChangeRequest(ver, dst, src, cmd, data);
-                case CCS: return new ChlorinatorConfigurationStatus(ver, dst, src, cmd, data);
-                case CCQ: return new ChlorinatorConfigurationQuery(ver, dst, src, cmd, data);
-                case CCC: return new ChlorinatorConfigurationChangeRequest(ver, dst, src, cmd, data);
+                case HTC: return new HeatConfigurationChangeRequest(ver, dst, src, cmd, data);
+                case CCS: return new Chlorinator.Status(ver, dst, src, cmd, data);
+                case CCQ: return new Chlorinator.StatusQuery(ver, dst, src, cmd, data);
+                case CCC: return new Chlorinator.ConfigurationChangeRequest(ver, dst, src, cmd, data);
                 case SCR: return new StateChangeResponse(ver, dst, src, cmd, data);
             }
         } else if (ver == PP) {
             switch (cmd) {
-                case PRM: return new PumpSpeedMessage(ver, dst, src, cmd, data);
-                case PCM: return new PumpControlRegimenMessage(ver, dst, src, cmd, data);
-                case PPM: return new PumpPowerStateMessage(ver, dst, src, cmd, data);
+                case PRM: return new Pump.SpeedMessage(ver, dst, src, cmd, data);
+                case PCM: return new Pump.ControlRegimenMessage(ver, dst, src, cmd, data);
+                case PPM: return new Pump.PowerStateMessage(ver, dst, src, cmd, data);
                 case PSM: return PentairBusCodes.Station.isPump(dst)
-                        ? new PumpStatusRequest(ver, dst, src, cmd, data)
-                        : new PumpStatus(ver, dst, src, cmd, data);
+                        ? new Pump.StatusRequest(ver, dst, src, cmd, data)
+                        : new Pump.Status(ver, dst, src, cmd, data);
             }
         }
 

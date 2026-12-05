@@ -8,11 +8,15 @@ package us.bloch.pool.hardware;
  * containers for numerical constants.
  */
 class PentairBusCodes {
+    private PentairBusCodes() {}
+
     /**
      * The protocol number that occupies the first (post-header) byte of each message. The
      * meaning of the opcode (the fourth byte) varies depending on the protocol.
      */
     static class Protocol {
+        private Protocol() {}
+
         /** This is the "common" protocol, used by devices other than the IntelliFlo/Pro pump. */
         static final byte CP = (byte) 0x01;
 
@@ -25,7 +29,9 @@ class PentairBusCodes {
      * which represent the source and destination of the message.
      */
     static class Station {
-        /** The controller (e.g., Intellitouch, SunTouch) */
+        private Station() {}
+
+        /** The controller (e.g., IntelliTouch, SunTouch) */
         static final byte CTL = (byte) 0x10;
 
         /** Basic remote transceiver (e.g., QuickTouch) */
@@ -44,14 +50,14 @@ class PentairBusCodes {
         static final byte CHL = (byte) 0x50;
 
         /** The controller address used in chlorinator-protocol replies from the salt cell. */
-        static final byte CHL_CTL = (byte) 0x00;
+        static final byte CCTL = (byte) 0x00;
 
         /** Returns true if the given station code represents a pump. */
         static boolean isPump(byte station) { return (station & 0xf0) == 0x60; }
 
         /** Returns true if the given station code is a valid chlorinator-protocol destination. */
         static boolean isChlorinatorAddress(byte station) {
-            return station == CHL_CTL || (station >= CHL && station <= CHL + 3);
+            return station == CCTL || (station >= CHL && station <= CHL + 3);
         }
     }
 
@@ -60,8 +66,12 @@ class PentairBusCodes {
      * describe its function.
      */
     static class Operation {
+        private Operation() {}
+
         /*
-         *These opcodes are used with protocol COM.
+         * These opcodes are used with protocol CP. Each family has a 6-bit base noun (0x00-0x3f),
+         * with the top two bits encoding the verb: 0x00 = status/report (*S), 0x80 = change/set
+         * (*C), and 0xc0 = query/get (*Q). (0x01 and 0x02 are controller ack and system broadcast.)
          */
 
         /** SystemStatus */
@@ -77,24 +87,24 @@ class PentairBusCodes {
         static final byte HTS = (byte) 0x08;
 
         /** HeatStatusQuery */
-        static final byte HSQ = (byte) 0xc8;
+        static final byte HTQ = (byte) 0xc8;
 
         /** HeatConfigurationChangeRequest */
-        static final byte HCC = (byte) 0x88;
+        static final byte HTC = (byte) 0x88;
 
-        /** ChlorinatorConfigurationStatus */
+        /** Chlorinator.Status */
         static final byte CCS = (byte) 0x19;
 
-        /** ChlorinatorConfigurationQuery */
+        /** Chlorinator.StatusQuery */
         static final byte CCQ = (byte) 0xd9;
 
-        /** ChlorinatorConfigurationChangeRequest */
+        /** Chlorinator.ConfigurationChangeRequest */
         static final byte CCC = (byte) 0x99;
 
-        /** RemoteLayoutStatus */
+        /** Remote.LayoutStatus */
         static final byte RLS = (byte) 0x21;
 
-        /** RemoteLayoutQuery */
+        /** Remote.LayoutQuery */
         static final byte RLQ = (byte) 0xe1;
 
         /** CircuitStateChangeRequest */
@@ -104,19 +114,19 @@ class PentairBusCodes {
         static final byte SCR = (byte) 0x01;
 
         /*
-         * These opcodes are used with protocol PMP
+         * These opcodes are used with protocol PP.
          */
 
-        /** PumpSpeedMessage (The R in the mnemonic stands for RPM) */
+        /** Pump.SpeedMessage (The R in the mnemonic stands for RPM) */
         static final byte PRM = (byte) 0x01;
 
-        /** PumpControlRegimenMessage */
+        /** Pump.ControlRegimenMessage */
         static final byte PCM = (byte) 0x04;
 
-        /** PumpPowerStateMessage */
+        /** Pump.PowerStateMessage */
         static final byte PPM = (byte) 0x06;
 
-        /** PumpStatusRequest or PumpStatus, depending on recipient */
+        /** Pump.StatusRequest or Pump.Status, depending on recipient */
         static final byte PSM = (byte) 0x07;
     }
 
@@ -125,22 +135,24 @@ class PentairBusCodes {
      * salt water chlorine generator ({@code 0x10 0x02 ... 0x10 0x03}).
      */
     static class ChlorinatorOperation {
-        /** ChlorinatorControlRequest (controller -> chlorinator keepalive / takeover poll) */
-        static final byte CTL_REQ = (byte) 0x00;
+        private ChlorinatorOperation() {}
 
-        /** ChlorinatorControlResponse (chlorinator -> controller keepalive ack) */
-        static final byte CTL_RSP = (byte) 0x01;
+        /** Chlorinator.ControlRequest (controller -> chlorinator keepalive / takeover poll) */
+        static final byte CCRQ = (byte) 0x00;
 
-        /** ChlorinatorModelResponse (chlorinator -> controller version & model name) */
-        static final byte MDL_RSP = (byte) 0x03;
+        /** Chlorinator.ControlResponse (chlorinator -> controller keepalive ack) */
+        static final byte CCRS = (byte) 0x01;
 
-        /** ChlorinatorOutputRequest (controller -> chlorinator output percentage / boost) */
-        static final byte OUT_REQ = (byte) 0x11;
+        /** Chlorinator.ModelResponse (chlorinator -> controller version & model name) */
+        static final byte CMRS = (byte) 0x03;
 
-        /** ChlorinatorStatus (chlorinator -> controller salt concentration & alert flags) */
-        static final byte STS_RSP = (byte) 0x12;
+        /** Chlorinator.OutputChangeRequest (controller -> chlorinator output percentage / boost) */
+        static final byte CORQ = (byte) 0x11;
 
-        /** ChlorinatorModelQuery (controller -> chlorinator model/version query) */
-        static final byte MDL_QRY = (byte) 0x14;
+        /** Chlorinator.OutputChangeResponse (chlorinator -> controller salt concentration & alert flags) */
+        static final byte CORS = (byte) 0x12;
+
+        /** Chlorinator.ModelQuery (controller -> chlorinator model/version query) */
+        static final byte CMQY = (byte) 0x14;
     }
 }

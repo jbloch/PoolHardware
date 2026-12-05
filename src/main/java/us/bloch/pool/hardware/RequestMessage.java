@@ -3,7 +3,7 @@ package us.bloch.pool.hardware;
 /**
  * A request message for the Pentair RS-485 bus that elicits a response of type {@code T}.
  * Implementations are subclasses of {@link Message} (either {@link StandardMessage} or
- * {@link ChlorinatorMessage}).
+ * {@link Chlorinator.Message}).
  *
  * @param <T> the type of response message elicited by this request
  */

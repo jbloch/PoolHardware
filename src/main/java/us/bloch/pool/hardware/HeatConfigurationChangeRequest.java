@@ -21,7 +21,7 @@ public class HeatConfigurationChangeRequest extends StandardMessage
 
     HeatConfigurationChangeRequest(byte ver, byte dst, byte src, byte cmd, byte[] data) {
         super(ver, dst, src, cmd, data);
-        assert cmd == HCC;
+        assert cmd == HTC;
 
         poolSeekTemp = PentairBus.toInt(data[0]);
         spaSeekTemp = PentairBus.toInt(data[1]);
@@ -42,7 +42,7 @@ public class HeatConfigurationChangeRequest extends StandardMessage
      */
     public HeatConfigurationChangeRequest(int poolSeekTemp, int spaSeekTemp,
             PentairBus.HeatSource poolSource, PentairBus.HeatSource spaSource) {
-        this(CP, CTL, RSL, HCC, new byte[]{(byte) poolSeekTemp, (byte) spaSeekTemp,
+        this(CP, CTL, RSL, HTC, new byte[]{(byte) poolSeekTemp, (byte) spaSeekTemp,
                 PentairBus.HeatSource.codeFromSources(poolSource, spaSource), 0x00});
 
         if (poolSeekTemp < 0 || poolSeekTemp > 127 || spaSeekTemp < 0 || spaSeekTemp > 127)

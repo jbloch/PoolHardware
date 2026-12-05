@@ -10,7 +10,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.LocalTime;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +24,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static java.util.stream.Collectors.toMap;
 import static us.bloch.pool.hardware.PentairBusCodes.Station.isChlorinatorAddress;
-import static us.bloch.pool.hardware.PentairBusCodes.Station.isPump;
 
 /**
  * A programmatic interface to the Pentair swimming pool automation bus. This RS-485 bus is
@@ -165,7 +163,7 @@ public class PentairBus implements Closeable {
      * Subscribes to the bus and returns a subscription, which encapsulates a blocking queue to
      * which all messages on the bus will be delivered as they become available. Messages will be
      * delivered to the queue until the subscription is closed. Messages sent by this {@code
-     * PentairBus} instance (via {@link #putMessage(Message)}) will <it>not</it> be delivered as
+     * PentairBus} instance (via {@link #putMessage(Message)}) will <em>not</em> be delivered as
      * part of the subscription.
      *
      * @throws IllegalStateException if this bus has been closed
@@ -307,11 +305,11 @@ public class PentairBus implements Closeable {
     private static final int MAX_CHLORINATOR_BODY_LEN = 64;
 
     /**
-     * Reads the body, checksum, and {@code 0x10 0x03} trailer of a {@link ChlorinatorMessage}
+     * Reads the body, checksum, and {@code 0x10 0x03} trailer of a {@link Chlorinator.Message}
      * after its {@code 0x10 0x02} header has been consumed. Returns {@code null} if the frame is
      * malformed or fails checksum verification.
      */
-    private ChlorinatorMessage readChlorinatorMessage() throws IOException {
+    private Chlorinator.Message readChlorinatorMessage() throws IOException {
         byte dst = nextByte();
         if (!isChlorinatorAddress(dst))
             return null;
@@ -323,7 +321,7 @@ public class PentairBus implements Closeable {
 
         while (true) {
             byte b = nextByte();
-            if (seenDle && b == ChlorinatorMessage.ETX) {
+            if (seenDle && b == Chlorinator.Message.ETX) {
                 // Previous byte (DLE) is part of the DLE/ETX trailer, not the body
                 len--;
                 break;
@@ -335,7 +333,7 @@ public class PentairBus implements Closeable {
                 return null;
             }
             buf[len++] = b;
-            seenDle = (b == ChlorinatorMessage.DLE);
+            seenDle = (b == Chlorinator.Message.DLE);
         }
 
         // Minimum valid body: dst (1) + cmd (1) + checksum (1)
@@ -347,7 +345,7 @@ public class PentairBus implements Closeable {
         }
 
         int expectedChecksum = toInt(buf[len - 1]);
-        int actualChecksum = ChlorinatorMessage.HEADER_CHECKSUM;
+        int actualChecksum = Chlorinator.Message.HEADER_CHECKSUM;
         for (int i = 0; i < len - 1; i++)
             actualChecksum += toInt(buf[i]);
         actualChecksum &= 0xff;
@@ -365,7 +363,7 @@ public class PentairBus implements Closeable {
         }
 
         try {
-            return ChlorinatorMessage.newInstance(dst, cmd, data);
+            return Chlorinator.Message.newInstance(dst, cmd, data);
         } catch (RuntimeException e) {
             System.err.printf("%s: Error parsing chlorinator message from Pentair bus: %s%n",
                     LocalTime.now(), e);
@@ -431,9 +429,9 @@ public class PentairBus implements Closeable {
         boolean seenDle = false;
         while (true) {
             byte b = nextByte();
-            if (seenDle && b == ChlorinatorMessage.STX)
+            if (seenDle && b == Chlorinator.Message.STX)
                 return FrameFormat.CHLORINATOR;
-            seenDle = (b == ChlorinatorMessage.DLE);
+            seenDle = (b == Chlorinator.Message.DLE);
 
             if (b == RCV_HEADER[stdIdx]) {
                 if (++stdIdx == RCV_HEADER.length)
@@ -613,131 +611,7 @@ public class PentairBus implements Closeable {
         }
     }
 
-    /**
-     * The power state of a pump, either stopped or running. The unknown value is provided in case
-     * we encounter some value that doesn't map to stopped or running on the bus. If this happens,
-     * the situation should sbe investigated, and types modified appropriately.
-     */
-    public enum PumpPowerState {
-        /** The pump is stopped. */
-        STOPPED,
-
-        /** The pump is running. */
-        RUNNING,
-
-        /** The power state code is unknown and unexpected. */
-        UNKNOWN;
-
-        PumpPowerState() { }
-
-        static PumpPowerState forCode(byte code) {
-            switch(code) {
-                case 0x04: return STOPPED;
-                case 0x0a: return RUNNING;
-                default:   return UNKNOWN;
-            }
-        }
-    }
-
-    /**
-     * A pump control regimen, either internal (wherein the pump acts as its own controller), or
-     * external (wherein a separate pool controller directs pump operation). The unknown value is
-     * provided in case we encounter some value that doesn't map to internal or external on the bus.
-     * If this happens, the situation should sbe investigated, and types modified appropriately.
-     */
-    public enum PumpControlRegimen {
-        /** The pump is controlling itself. */
-        INTERNAL,
-
-        /** An external controller (such as the SunTouch) is controlling the pump. */
-        EXTERNAL,
-
-        /** An unexpected and unknown regimen. */
-        UNKNOWN;
-
-        PumpControlRegimen() { }
-
-        static PumpControlRegimen forCode(byte code) {
-            switch(code) {
-                case -1: return EXTERNAL;
-                case 0:  return INTERNAL;
-                default: return UNKNOWN;
-            }
-        }
-    }
-
-    /**
-     * Whether a message is a request or a response. Some message types (such as
-     * {@link PumpSpeedMessage}) exist in request and response forms, and this type is used to
-     * indicate which of the two is applicable.
-     */
-    public enum RequestOrResponse {
-        /** This is a request message. */
-        REQUEST,
-
-        /** This is a response message. */
-        RESPONSE;
-
-        /**
-         * Given the destination of a pump request/response message, this method returns whether
-         * it's a request or response.
-         */
-        static RequestOrResponse forDst(byte dst) {
-            return isPump(dst) ? REQUEST : RESPONSE;
-        }
-    }
-
-    /**
-     * An alert or fault condition reported by a Pentair salt chlorine generator (IntelliChlor /
-     * iChlor) in bits 0–6 of its status byte. (Bit 7, {@code 0x80}, is normally set by the cell
-     * during healthy operation and is ignored.)
-     */
-    public enum ChlorinatorAlert {
-        /** Insufficient water flow across the cell's flow switch. */
-        LOW_FLOW(0x01),
-
-        /** Salt concentration is low. */
-        LOW_SALT(0x02),
-
-        /** Salt concentration is very low (chlorination shut off). */
-        VERY_LOW_SALT(0x04),
-
-        /** Cell is drawing abnormally high current. */
-        HIGH_CURRENT(0x08),
-
-        /** Cell blades require cleaning or inspection. */
-        CLEAN_CELL(0x10),
-
-        /** Supply voltage to the cell is low. */
-        LOW_VOLTAGE(0x20),
-
-        /** Water temperature is below the cell's cold-water cutoff. */
-        WATER_TEMP_LOW(0x40);
-
-        final int mask;
-
-        ChlorinatorAlert(int mask) {
-            this.mask = mask;
-        }
-
-        /**
-         * Returns an unmodifiable set of alerts corresponding to bits 0–6 of the given status byte.
-         * An empty set indicates normal operation with no active alerts.
-         */
-        static Set<ChlorinatorAlert> fromStatusByte(byte statusByte) {
-            int bits = statusByte & 0x7f;
-            if (bits == 0)
-                return Collections.emptySet();
-            EnumSet<ChlorinatorAlert> alerts = EnumSet.noneOf(ChlorinatorAlert.class);
-            for (ChlorinatorAlert alert : values()) {
-                if ((bits & alert.mask) != 0)
-                    alerts.add(alert);
-            }
-            return Collections.unmodifiableSet(alerts);
-        }
-    }
-
-    /** A subscription to Pentair bus messages (furnished by {@link PentairBus#subscribe()}}). */
+    /** A subscription to Pentair bus messages (furnished by {@link PentairBus#subscribe()}). */
     public class Subscription implements AutoCloseable {
         final BlockingQueue<Message> messageQueue = new LinkedBlockingQueue<>();
 
