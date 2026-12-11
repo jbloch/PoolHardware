@@ -7,10 +7,10 @@ import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 /** A request to change the seek temperature and heat source for the pool and spa. */
 public class HeatConfigurationChangeRequest extends StandardMessage
         implements RequestMessage<StateChangeResponse> {
-    /* Pool seek temperature (also known as "setpoint"). */
+    /** Pool seek temperature (also known as "setpoint"). */
     public final int poolSeekTemp;
 
-    /* Spa seek temperature (also known as "setpoint"). */
+    /** Spa seek temperature (also known as "setpoint"). */
     public final int spaSeekTemp;
 
     /** Pool heat source. */

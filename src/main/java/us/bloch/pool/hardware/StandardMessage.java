@@ -69,16 +69,21 @@ public non-sealed class StandardMessage extends Message {
             switch (cmd) {
                 case SYS: return new SystemStatus(ver, dst, src, cmd, data);
                 case CLS: return new ClockStatus(ver, dst, src, cmd, data);
+                case CLQ: return new ClockStatusQuery(ver, dst, src, cmd, data);
                 case CLC: return new ClockChangeRequest(ver, dst, src, cmd, data);
                 case HTQ: return new HeatStatusQuery(ver, dst, src, cmd, data);
                 case HTS: return new HeatStatus(ver, dst, src, cmd, data);
                 case RLQ: return new Remote.LayoutQuery(ver, dst, src, cmd, data);
                 case RLS: return new Remote.LayoutStatus(ver, dst, src, cmd, data);
+                case RLC: return new Remote.LayoutChangeRequest(ver, dst, src, cmd, data);
+                case DLC: return new CancelDelayRequest(ver, dst, src, cmd, data);
                 case CSC: return new CircuitStateChangeRequest(ver, dst, src, cmd, data);
                 case HTC: return new HeatConfigurationChangeRequest(ver, dst, src, cmd, data);
                 case CCS: return new Chlorinator.Status(ver, dst, src, cmd, data);
                 case CCQ: return new Chlorinator.StatusQuery(ver, dst, src, cmd, data);
                 case CCC: return new Chlorinator.ConfigurationChangeRequest(ver, dst, src, cmd, data);
+                case FVQ: return new FirmwareVersionQuery(ver, dst, src, cmd, data);
+                case FVS: return new FirmwareVersionStatus(ver, dst, src, cmd, data);
                 case SCR: return new StateChangeResponse(ver, dst, src, cmd, data);
             }
         } else if (ver == PP) {
@@ -94,6 +99,14 @@ public non-sealed class StandardMessage extends Message {
 
         // If we don't recognize the message type, just return an "untyped" StandardMessage
         return new StandardMessage(ver, dst, src, cmd, data);
+    }
+
+    @Override boolean matchesResponse(Message response) {
+        if (response instanceof StateChangeResponse ack)
+            return ack.acknowledgedCommand == cmd;
+        if (proto == PP && response instanceof StandardMessage sm)
+            return PentairBusCodes.Station.isPump(dst) && sm.src == dst && sm.dst == src;
+        return true;
     }
 
     @Override byte[] toWireBytes() {

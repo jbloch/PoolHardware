@@ -36,4 +36,12 @@ public abstract sealed class Message permits StandardMessage, Chlorinator.Messag
 
     /** Returns the complete wire-level representation of this message, including framing and checksum. */
     abstract byte[] toWireBytes();
+
+    /**
+     * Returns {@code true} if {@code response} (already verified to be an instance of the
+     * request's {@link RequestMessage#responseType()}) correlates with this request.
+     */
+    boolean matchesResponse(Message response) {
+        return true;
+    }
 }

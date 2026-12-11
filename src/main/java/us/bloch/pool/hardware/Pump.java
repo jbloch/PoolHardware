@@ -1,6 +1,8 @@
 package us.bloch.pool.hardware;
 
+import java.time.Duration;
 import java.time.LocalTime;
+import java.util.Objects;
 
 import static us.bloch.pool.hardware.PentairBusCodes.Operation.*;
 import static us.bloch.pool.hardware.PentairBusCodes.Protocol.PP;
@@ -36,6 +38,14 @@ public class Pump {
                 default   -> UNKNOWN;
             };
         }
+
+        byte code() {
+            return switch (this) {
+                case STOPPED -> 0x04;
+                case RUNNING -> 0x0a;
+                case UNKNOWN -> throw new IllegalArgumentException("Cannot encode UNKNOWN pump power state");
+            };
+        }
     }
 
     /**
@@ -59,6 +69,14 @@ public class Pump {
                 case -1 -> EXTERNAL;
                 case 0  -> INTERNAL;
                 default -> UNKNOWN;
+            };
+        }
+
+        byte code() {
+            return switch (this) {
+                case EXTERNAL -> (byte) 0xff;
+                case INTERNAL -> 0x00;
+                case UNKNOWN  -> throw new IllegalArgumentException("Cannot encode UNKNOWN pump control regimen");
             };
         }
     }
@@ -99,7 +117,7 @@ public class Pump {
         }
 
         /** Returns the string form of this pump status. */
-        public String toString() {
+        @Override public String toString() {
             return "Pump status requested.";
         }
     }
@@ -120,6 +138,12 @@ public class Pump {
         /** The pump's current speed in RPM. */
         public final int speedInRpm;
 
+        /** The pump error/fault code ({@code 0} indicates normal operation with no error). */
+        public final int errorCode;
+
+        /** The remaining run timer reported by the pump (e.g., 1 minute in external control mode). */
+        public final Duration timer;
+
         Status(byte ver, byte dst, byte src, byte cmd, byte[] data) {
             super(ver, dst, src, cmd, data);
             assert cmd == PSM;
@@ -127,13 +151,17 @@ public class Pump {
             powerState = PowerState.forCode(data[0]);
             powerInWatts = PentairBus.toInt(data[3], data[4]);
             speedInRpm = PentairBus.toInt(data[5], data[6]);
+            errorCode = PentairBus.toInt(data[10]);
+            timer = Duration.ofHours(PentairBus.toInt(data[11]))
+                    .plusMinutes(PentairBus.toInt(data[12]));
             time = LocalTime.of(data[13], data[14]);
         }
 
         /** Returns a string form for this message. */
-        public String toString() {
-            return String.format("%s: Pump %s, Speed: %d RPM, Power: %d watts",
+        @Override public String toString() {
+            String base = String.format("%s: Pump %s, Speed: %d RPM, Power: %d watts",
                     time.format(SystemStatus.TIME_FORMATTER), powerState, speedInRpm, powerInWatts);
+            return errorCode == 0 ? base : String.format("%s, Error: 0x%02x", base, errorCode);
         }
     }
 
@@ -141,7 +169,8 @@ public class Pump {
      * Sets the pump's control regimen (in request form), or indicates that such a request was
      * received (in response form).
      */
-    public static class ControlRegimenMessage extends StandardMessage {
+    public static class ControlRegimenMessage extends StandardMessage
+            implements RequestMessage<ControlRegimenMessage> {
         /** The control regimen for this pump (internal or external control). */
         public final ControlRegimen regimen;
 
@@ -156,8 +185,24 @@ public class Pump {
             requestOrResponse = RequestOrResponse.forDst(dst);
         }
 
+        /**
+         * Creates a request to set pump #1's control regimen to internal or external control.
+         *
+         * @param regimen the desired control regimen ({@link ControlRegimen#INTERNAL} or
+         *        {@link ControlRegimen#EXTERNAL})
+         * @throws NullPointerException if {@code regimen} is null
+         * @throws IllegalArgumentException if {@code regimen} is {@link ControlRegimen#UNKNOWN}
+         */
+        public ControlRegimenMessage(ControlRegimen regimen) {
+            this(PP, PMP, CTL, PCM, new byte[]{ Objects.requireNonNull(regimen, "Regimen must not be null.").code() });
+        }
+
+        @Override public Class<ControlRegimenMessage> responseType() {
+            return ControlRegimenMessage.class;
+        }
+
         /** Returns the String form for this message. */
-        public String toString() {
+        @Override public String toString() {
             return String.format("Pump control regimen %s: %s", requestOrResponse, regimen);
         }
     }
@@ -166,7 +211,8 @@ public class Pump {
      * Turns the pump on or off (in request form), or indicates that such a request was received (in
      * response form).
      */
-    public static class PowerStateMessage extends StandardMessage {
+    public static class PowerStateMessage extends StandardMessage
+            implements RequestMessage<PowerStateMessage> {
         /** The function of this message, either request or response. */
         public final RequestOrResponse requestOrResponse;
 
@@ -181,8 +227,25 @@ public class Pump {
             requestOrResponse = RequestOrResponse.forDst(dst);
         }
 
+        /**
+         * Creates a request to start or stop pump #1.
+         *
+         * @param powerState the desired power state ({@link PowerState#RUNNING} or
+         *        {@link PowerState#STOPPED})
+         * @throws NullPointerException if {@code powerState} is null
+         * @throws IllegalArgumentException if {@code powerState} is {@link PowerState#UNKNOWN}
+         */
+        public PowerStateMessage(PowerState powerState) {
+            this(PP, PMP, CTL, PPM,
+                    new byte[]{ Objects.requireNonNull(powerState, "Power state must not be null.").code() });
+        }
+
+        @Override public Class<PowerStateMessage> responseType() {
+            return PowerStateMessage.class;
+        }
+
         /** Returns a string form for this message. */
-        public String toString() {
+        @Override public String toString() {
             return String.format("Pump power state %s: %s", requestOrResponse, powerState);
         }
     }
@@ -191,7 +254,8 @@ public class Pump {
      * Sets the pump speed (in its request form), and indicates that such a request was received (in its
      * response form).
      */
-    public static class SpeedMessage extends StandardMessage {
+    public static class SpeedMessage extends StandardMessage
+            implements RequestMessage<SpeedMessage> {
         /** Requested pump speed in RPM. */
         public final int speed;
 
@@ -207,8 +271,31 @@ public class Pump {
             speed = PentairBus.toInt(data[speedIndex], data[speedIndex + 1]);
         }
 
+        /**
+         * Creates a request to set pump #1's live speed to the specified RPM (using register
+         * {@code 0x02 0xC4}). Note that the pump must first be placed under external control via
+         * {@link ControlRegimenMessage} and started via {@link PowerStateMessage}.
+         *
+         * @param speed desired pump speed in RPM, in {@code [0, 65535]} (pumps clamp to their
+         *        configured min/max limits, typically 450–3450 RPM)
+         * @throws IllegalArgumentException if {@code speed} is outside {@code [0, 65535]}
+         */
+        public SpeedMessage(int speed) {
+            this(PP, PMP, CTL, PRM, encodeSpeed(speed));
+        }
+
+        private static byte[] encodeSpeed(int speed) {
+            if (speed < 0 || speed > 0xffff)
+                throw new IllegalArgumentException("Pump speed out of range: " + speed);
+            return new byte[]{ 0x02, (byte) 0xc4, (byte) (speed >>> 8), (byte) speed };
+        }
+
+        @Override public Class<SpeedMessage> responseType() {
+            return SpeedMessage.class;
+        }
+
         /** Returns a string form for this message. */
-        public String toString() {
+        @Override public String toString() {
             return String.format("Pump speed %s: %d", requestOrResponse, speed);
         }
     }

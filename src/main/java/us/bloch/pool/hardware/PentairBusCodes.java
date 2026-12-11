@@ -71,7 +71,7 @@ class PentairBusCodes {
         /*
          * These opcodes are used with protocol CP. Each family has a 6-bit base noun (0x00-0x3f),
          * with the top two bits encoding the verb: 0x00 = status/report (*S), 0x80 = change/set
-         * (*C), and 0xc0 = query/get (*Q). (0x01 and 0x02 are controller ack and system broadcast.)
+         * (*C), and 0xc0 = query/get (*Q). (0x01, 0x02, and 0xfc/0xfd are exceptions.)
          */
 
         /** SystemStatus */
@@ -79,6 +79,9 @@ class PentairBusCodes {
 
         /** ClockStatus */
         static final byte CLS = (byte) 0x05;
+
+        /** ClockStatusQuery */
+        static final byte CLQ = (byte) 0xc5;
 
         /** ClockChangeRequest */
         static final byte CLC = (byte) 0x85;
@@ -107,11 +110,70 @@ class PentairBusCodes {
         /** Remote.LayoutQuery */
         static final byte RLQ = (byte) 0xe1;
 
+        /** Remote.LayoutChangeRequest */
+        static final byte RLC = (byte) 0xa1;
+
+        /** CancelDelayRequest */
+        static final byte DLC = (byte) 0x83;
+
         /** CircuitStateChangeRequest */
         static final byte CSC = (byte) 0x86;
 
+        /** FirmwareVersionStatus */
+        static final byte FVS = (byte) 0xfc;
+
+        /** FirmwareVersionQuery */
+        static final byte FVQ = (byte) 0xfd;
+
         /** StateChangeResponse */
         static final byte SCR = (byte) 0x01;
+
+        /** Returns the mnemonic for a known CP opcode, or {@code null} if unrecognized. */
+        static String cpNameOf(byte cmd) {
+            return switch (cmd) {
+                case SYS -> "SYS";
+                case CLS -> "CLS";
+                case CLQ -> "CLQ";
+                case CLC -> "CLC";
+                case HTS -> "HTS";
+                case HTQ -> "HTQ";
+                case HTC -> "HTC";
+                case CCS -> "CCS";
+                case CCQ -> "CCQ";
+                case CCC -> "CCC";
+                case RLS -> "RLS";
+                case RLQ -> "RLQ";
+                case RLC -> "RLC";
+                case DLC -> "DLC";
+                case CSC -> "CSC";
+                case FVS -> "FVS";
+                case FVQ -> "FVQ";
+                case SCR -> "SCR";
+                default  -> null;
+            };
+        }
+
+        /*
+         * Intentionally omitted CP opcodes — SunTouch schedules (0xDE / 0x1E / 0x9E):
+         *
+         * Reverse-engineered on SunTouch firmware 2.070:
+         *  - Query (0xDE): Sending CP, dst=CTL, src=RSL, cmd=0xDE (payload ignored; [] and [0..5]
+         *    yield the same reply) elicits a 16-byte broadcast (dst=BDC, cmd=0x1E):
+         *      bytes 0..3   : 00 00 00 00 (reserved)
+         *      bytes 4..9   : schedule slot 0 (6 bytes)
+         *      bytes 10..15 : schedule slot 1 (6 bytes)
+         *    Each 6-byte slot is [circuitCode, flags (0x00), startMinHi, startMinLo, endMinHi,
+         *    endMinLo], with start/end in big-endian minutes since midnight (e.g., 0x01e0 = 08:00,
+         *    0x03c0 = 16:00). An unused slot is all zeros (circuitCode == 0).
+         *  - Only 2 of the SunTouch's 4 schedule slots are exposed; slots 2-3 are not accessible
+         *    over RS-485. (EasyTouch/IntelliTouch schedule queries 0xD1 [1..4] return 0x11 frames
+         *    containing unrelated EEPROM bytes on SunTouch.)
+         *  - Write (0x9E): Sending a modified 16-byte 0x1E payload back with cmd=0x9E elicits a
+         *    StateChangeResponse ack (0x01 [0x9e]), but does not modify the stored schedule.
+         *
+         * Omitted from the public API ("when in doubt, leave it out"): read-only, SunTouch-specific,
+         * and blind to slots 2-3, with no known way to program schedules over RS-485.
+         */
 
         /*
          * These opcodes are used with protocol PP.

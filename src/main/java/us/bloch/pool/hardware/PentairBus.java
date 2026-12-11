@@ -219,7 +219,7 @@ public class PentairBus implements Closeable {
                     if (msg == null)
                         break;
 
-                    if (responseType.isInstance(msg))
+                    if (responseType.isInstance(msg) && request.matchesResponse(msg))
                         return responseType.cast(msg);
                 }
             }

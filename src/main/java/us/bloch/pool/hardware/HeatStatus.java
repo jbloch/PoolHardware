@@ -16,10 +16,10 @@ public class HeatStatus extends StandardMessage {
     /** Air temperature. */
     public final int airTemp;
 
-    /* Pool seek temperature (also known as "setpoint"). */
+    /** Pool seek temperature (also known as "setpoint"). */
     public final int poolSeekTemp;
 
-    /* Spa seek temperature (also known as "setpoint"). */
+    /** Spa seek temperature (also known as "setpoint"). */
     public final int spaSeekTemp;
 
     /** Pool heat source. */
