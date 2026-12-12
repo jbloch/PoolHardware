@@ -52,8 +52,14 @@ class PentairBusCodes {
         /** The controller address used in chlorinator-protocol replies from the salt cell. */
         static final byte CCTL = (byte) 0x00;
 
+        /** Chemical controller (IntelliChem). In a multi-unit system, 0x90 - 0x9f. */
+        static final byte CHM = (byte) 0x90;
+
         /** Returns true if the given station code represents a pump. */
         static boolean isPump(byte station) { return (station & 0xf0) == 0x60; }
+
+        /** Returns true if the given station code represents an IntelliChem chemical controller. */
+        static boolean isChemController(byte station) { return (station & 0xf0) == 0x90; }
 
         /** Returns true if the given station code is a valid chlorinator-protocol destination. */
         static boolean isChlorinatorAddress(byte station) {
@@ -190,6 +196,9 @@ class PentairBusCodes {
 
         /** Pump.StatusRequest or Pump.Status, depending on recipient */
         static final byte PSM = (byte) 0x07;
+
+        /** IntelliChemStatusQuery (controller -> IntelliChem status/keepalive poll) */
+        static final byte ICQ = (byte) 0xd2;
     }
 
     /**

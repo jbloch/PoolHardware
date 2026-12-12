@@ -94,6 +94,10 @@ public non-sealed class StandardMessage extends Message {
                 case PSM: return PentairBusCodes.Station.isPump(dst)
                         ? new Pump.StatusRequest(ver, dst, src, cmd, data)
                         : new Pump.Status(ver, dst, src, cmd, data);
+                case ICQ:
+                    if (PentairBusCodes.Station.isChemController(dst))
+                        return new IntelliChemStatusQuery(ver, dst, src, cmd, data);
+                    break;
             }
         }
 
