@@ -1,7 +1,6 @@
 package us.bloch.pool.hardware;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -135,6 +134,6 @@ public class Remote {
         PentairBus.Circuit[] rows = new PentairBus.Circuit[4];
         for (int i = 0; i < 4; i++)
             rows[i] = PentairBus.Circuit.forCode(data[i]);
-        return Collections.unmodifiableList(Arrays.asList(rows));
+        return List.of(rows);
     }
 }

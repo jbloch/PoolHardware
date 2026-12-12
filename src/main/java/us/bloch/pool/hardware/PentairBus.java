@@ -588,13 +588,13 @@ public class PentairBus implements Closeable {
          * low-order bits of the given int).
          */
         static HeatSource poolSourceFromCode(int heatSourceCode) {
-            switch(heatSourceCode & 0b11) {
-                case 0:  return UNHEATED;
-                case 1:  return HEATER;
-                case 2:  return SOLAR_PREF;
-                case 3:  return SOLAR;
-                default: throw new AssertionError("Bad heat source code: " + heatSourceCode);
-            }
+            return switch (heatSourceCode & 0b11) {
+                case 0 -> UNHEATED;
+                case 1 -> HEATER;
+                case 2 -> SOLAR_PREF;
+                case 3 -> SOLAR;
+                default -> throw new AssertionError("Bad heat source code: " + heatSourceCode);
+            };
         }
 
         /**
