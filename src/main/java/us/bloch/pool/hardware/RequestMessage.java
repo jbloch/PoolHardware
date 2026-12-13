@@ -8,6 +8,6 @@ package us.bloch.pool.hardware;
  * @param <T> the type of response message elicited by this request
  */
 public interface RequestMessage<T extends Message> {
-    /** Returns the class of the response message elicited by this request. */
+    /** {@return the class of the response message elicited by this request} */
     Class<T> responseType();
 }

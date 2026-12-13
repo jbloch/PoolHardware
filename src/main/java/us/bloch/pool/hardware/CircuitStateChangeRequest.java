@@ -25,7 +25,13 @@ public class CircuitStateChangeRequest extends StandardMessage
         state = PentairBus.CircuitPowerState.forCode(data[1]);
     }
 
-    /** Returns a circuit state change request to effect the specified state change. */
+    /**
+     * Creates a circuit state change request to effect the specified state change.
+     *
+     * @param circuit the circuit whose power state is to be changed
+     * @param state the desired power state for the circuit
+     * @throws NullPointerException if {@code circuit} or {@code state} is null
+     */
     public CircuitStateChangeRequest(Circuit circuit, PentairBus.CircuitPowerState state) {
         this(CP, CTL, RQT, CSC, new byte[]{circuit.code(), state.code()});
     }

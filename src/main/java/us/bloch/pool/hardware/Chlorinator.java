@@ -470,7 +470,7 @@ public class Chlorinator {
             return new byte[] { (byte) outputPercent };
         }
 
-        /** Returns {@code true} if this request commands super-chlorination (boost) mode. */
+        /** {@return {@code true} if this request commands super-chlorination (boost) mode} */
         public boolean isBoost() {
             return outputPercent == BOOST;
         }

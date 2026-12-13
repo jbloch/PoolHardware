@@ -22,7 +22,12 @@ public class ClockChangeRequest extends StandardMessage
         dateAndTime = ClockStatus.localDateTimeFromBytes(data);
     }
 
-    /** Returns a clock change request to set the controller's clock to the specified date/time. */
+    /**
+     * Creates a clock change request to set the controller's clock to the specified date and time.
+     *
+     * @param dt the desired date and time for the controller's clock
+     * @throws NullPointerException if {@code dt} is null
+     */
     public ClockChangeRequest(LocalDateTime dt) {
         this(CP, CTL, RSL, CLC, new byte[]{
                 (byte) dt.getHour(), (byte) dt.getMinute(), 0,

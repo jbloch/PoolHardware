@@ -166,6 +166,7 @@ public class PentairBus implements Closeable {
      * PentairBus} instance (via {@link #putMessage(Message)}) will <em>not</em> be delivered as
      * part of the subscription.
      *
+     * @return a new subscription to messages on this bus
      * @throws IllegalStateException if this bus has been closed
      */
     public Subscription subscribe() {
@@ -460,18 +461,39 @@ public class PentairBus implements Closeable {
 
     // Enum types representing information contained in messages, and associated methods & constants
 
-    /** A Physical or virtual circuit managed by the pool controller. */
+    /** A physical or virtual circuit managed by the pool controller. */
     public enum Circuit {
+        /** The pool circulation circuit. */
         POOL((byte) 0x06),
+
+        /** The spa circulation circuit. */
         SPA((byte) 0x01),
+
+        /** Auxiliary relay circuit 1. */
         AUX1((byte) 0x02),
+
+        /** Auxiliary relay circuit 2. */
         AUX2((byte) 0x03),
+
+        /** Auxiliary relay circuit 3. */
         AUX3((byte) 0x04),
+
+        /** Virtual feature circuit 1. */
         FEATURE1((byte) 0x05),
+
+        /** Virtual feature circuit 2. */
         FEATURE2((byte) 0x07),
+
+        /** Virtual feature circuit 3. */
         FEATURE3((byte) 0x08),
+
+        /** Virtual feature circuit 4. */
         FEATURE4((byte) 0x09),
+
+        /** Heat boost circuit (temporarily raises the active body's setpoint). */
         HEAT_BOOST((byte) 0x85),
+
+        /** Master heat enable circuit. */
         HEAT_ENABLE((byte) 0x86);
 
         /** A de facto constant representing all of the auxiliary circuits. */
@@ -488,7 +510,7 @@ public class PentairBus implements Closeable {
             this.number = number;
         }
 
-        /** Returns the byte code used by the controller to represent this circuit. */
+        /** {@return the byte code used by the controller to represent this circuit} */
         public byte code() {
             return number;
         }
@@ -497,7 +519,11 @@ public class PentairBus implements Closeable {
         private static final Map<Byte, Circuit> codeToCircuit
                 = Arrays.stream(values()).collect(toMap(Circuit::code, circuit -> circuit));
 
-        /** Returns the circuit with the specified code, or null if the code is invalid. */
+        /**
+         * {@return the circuit with the specified code, or {@code null} if the code is invalid}
+         *
+         * @param code the Pentair circuit code
+         */
         public static Circuit forCode(byte code) {
             return codeToCircuit.get(code);
         }
@@ -542,7 +568,7 @@ public class PentairBus implements Closeable {
         }
 
         /**
-         * Returns the Pentair byte code for this circuit power state. (As you'd expect, OFF is 0,
+         * {@return the Pentair byte code for this circuit power state} (As you'd expect, OFF is 0,
          * ON is 1.)
          */
         public byte code() {
@@ -627,9 +653,7 @@ public class PentairBus implements Closeable {
             }
         }
 
-        /**
-         * Returns the queue associated with this subscription.
-         */
+        /** {@return the queue associated with this subscription} */
         public BlockingQueue<Message> queue() {
             return messageQueue;
         }

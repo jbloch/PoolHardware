@@ -9,6 +9,7 @@ import static us.bloch.pool.hardware.PentairBusCodes.Station.*;
  * from the controller that includes the pool and spa seek temperatures.
  */
 public class HeatStatusQuery extends StandardMessage implements RequestMessage<HeatStatus> {
+    /** An instance of this message that can be placed on the bus to query heat status. */
     public static final HeatStatusQuery INSTANCE
             = new HeatStatusQuery(CP, CTL, RSL, HTQ, new byte[0]);
 
