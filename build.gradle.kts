@@ -31,7 +31,7 @@ tasks.withType<JavaExec>().configureEach {
 }
 
 tasks.javadoc {
-    (options as org.gradle.external.javadoc.StandardJavadocDocletOptions).apply {
+    (options as StandardJavadocDocletOptions).apply {
         bottom = "Copyright &copy; 2016&ndash;2026 Joshua Bloch. Licensed under the MIT License."
         addBooleanOption("Werror", true)
     }
