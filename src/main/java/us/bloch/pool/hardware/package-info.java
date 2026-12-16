@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2016-2026 Joshua Bloch
+ * SPDX-License-Identifier: MIT
+ */
+
 /**
  * Low-level interface to the Pentair RS-485 pool automation bus.
  *
