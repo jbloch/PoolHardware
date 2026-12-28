@@ -27,6 +27,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toMap;
 import static us.bloch.pool.hardware.PentairBusCodes.Station.isChlorinatorAddress;
 
@@ -58,6 +59,9 @@ public class PentairBus implements Closeable {
 
     /** Time without bus traffic before declaring the bus unreachable, in nanoseconds. */
     private static final long REACHABILITY_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+
+    /** The system port name or descriptor for the serial port used by this bus. */
+    private final String portName;
 
     /** Serial port for the pool controller's RS-485 bus. */
     private final SerialPort busPort;
@@ -93,6 +97,35 @@ public class PentairBus implements Closeable {
     private volatile long lastMessageTimeNanos = System.nanoTime();
 
     /**
+     * Creates a {@code PentairBus} instance using the sole serial port present on the system.
+     * This convenience constructor is intended for hosts with a single serial port; if zero or
+     * multiple serial ports are detected, an {@link IOException} is thrown (listing the detected
+     * ports when more than one is present).
+     *
+     * <p>Attempting to use multiple concurrent instances of this class atop the same serial
+     * port, whether in a single process or multiple processes, is not supported.
+     *
+     * @throws IOException if the system does not have exactly one serial port, or if the port
+     *         cannot be opened or configured
+     */
+    public PentairBus() throws IOException {
+        this(soleSerialPortName());
+    }
+
+    /** Returns the system port name of the sole serial port, or throws IOException if count != 1. */
+    private static String soleSerialPortName() throws IOException {
+        SerialPort[] ports = SerialPort.getCommPorts();
+        if (ports.length == 1)
+            return ports[0].getSystemPortName();
+        if (ports.length == 0)
+            throw new IOException("No serial ports found.");
+        String available = Arrays.stream(ports)
+                .map(p -> p.getSystemPortName() + " (" + p.getDescriptivePortName() + ")")
+                .collect(joining(", "));
+        throw new IOException("Expected a single serial port, but found " + ports.length + ": " + available);
+    }
+
+    /**
      * Creates a PentairBus instance for the serial port with the given name (for example,
      * {@code "/dev/ttyUSB0"} on Linux, {@code "/dev/cu.usbserial-..."} on macOS, or
      * {@code "COM3"} on Windows). This constructor starts a single daemon thread to monitor the
@@ -107,7 +140,7 @@ public class PentairBus implements Closeable {
      * @throws IOException if the named serial port cannot be opened or configured
      */
     public PentairBus(String portName) throws IOException {
-        Objects.requireNonNull(portName, "Port name must not be null.");
+        this.portName = Objects.requireNonNull(portName, "Port name must not be null.");
         try {
             busPort = SerialPort.getCommPort(portName);
         } catch (SerialPortInvalidPortException e) {
@@ -143,6 +176,11 @@ public class PentairBus implements Closeable {
         }, "us.bloch.pool.PentairBus RS-485 bus monitor (serial port " + portName + ")");
         busMonitor.setDaemon(true);
         busMonitor.start();
+    }
+
+    /** {@return the system port name or descriptor for the serial port used by this bus} */
+    public String portName() {
+        return portName;
     }
 
     /**
